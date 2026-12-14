@@ -2,7 +2,7 @@
 
 **Projet de fin de module LLMs & Agentic Design Patterns, EPITA SCIA 2026**
 
-Groupe : Jules Lange, [Prénom Nom], [Prénom Nom], [Prénom Nom]
+Groupe : Clement Castiglione, Jules Lange, William PARKER, Arthur Goullet-De-Rugy
 
 Responsable du cours : Julien Perez. Rendu du 20 décembre 2026.
 
@@ -33,11 +33,11 @@ Nous avons choisi de prolonger le fil rouge du cours : un agent qui traite les t
 
 Le système est écrit en Python. L'orchestration est un graphe d'états **LangGraph** (`agent/graphe.py`) : chaque nœud lit et enrichit un état partagé (ticket, incidents retrouvés, plan, comptes rendus, vérification, critique, diagnostic).
 
-- **Modèle.** Qwen2.5-3B-Instruct quantifié en Q4_K_M (2 Go), servi en local par **llama.cpp** (`llama-server`) qui expose une API compatible OpenAI. Le client (`agent/llm.py`) n'utilise que cette API : il fonctionne aussi avec Ollama, LM Studio ou vLLM en changeant `LLM_URL`. Nous avons choisi un modèle de 3 milliards de paramètres pour qu'il tourne sur les portables du groupe, sans GPU.
+- **Modèle.** Qwen2.5-3B-Instruct quantifié en Q4_K_M (2 Go), servi en local par **llama.cpp** (`llama-server`) qui expose une API compatible OpenAI. Le client (`agent/llm.py`) n'utilise que cette API : il fonctionne aussi avec Ollama, LM Studio ou vLLM en changeant `LLM_URL`. Nous avons choisi un modèle de 3 milliards de paramètres pour qu'il tourne sur les portables du groupe, même sans GPU ; l'évaluation a été faite sur une RTX 3070 Laptop (8 Go), avec 3 Go de mémoire vidéo occupés.
 - **Outils.** Un vrai **serveur MCP** (`serveur_mcp/serveur.py`, SDK officiel `mcp`, transport stdio) expose cinq outils sur une copie isolée du dépôt. L'agent les découvre au démarrage (`list_tools`) et convertit leurs schémas au format d'appel d'outils du modèle.
 - **Copie isolée.** Chaque exécution travaille dans un dossier temporaire (`agent/depot.py`). Le dépôt de référence n'est jamais modifié. Le programme garde l'état initial pour calculer le diff réel et annuler des écritures.
 - **Interface.** Une CLI : `python -m agent --scenario B02 --variante complet` ou `python -m agent --ticket "..."`.
-- **Packaging.** `docker-compose.yml` lance deux services : `llm` (image officielle llama.cpp, le modèle est téléchargé depuis le Hub Hugging Face au premier démarrage) et `agent`.
+- **Packaging.** `docker-compose.yml` lance deux services : `llm` (image officielle llama.cpp, le modèle est téléchargé depuis le Hub Hugging Face au premier démarrage) et `agent`. `docker-compose.gpu.yml` passe le serveur sur l'image CUDA et charge tout le modèle sur un GPU NVIDIA.
 
 Principe général : **le modèle propose, le programme décide.** Le statut final `corrige` n'est jamais écrit par le modèle : c'est le nœud `conclure` qui le pose, seulement si les tests passent réellement sur la copie, si des fichiers ont été modifiés et si la critique a accepté.
 
@@ -174,7 +174,7 @@ Les trois variantes utilisent le même modèle, les mêmes outils MCP, le même 
 - latence moyenne par scénario en secondes, avec intervalle de confiance à 95 % (loi de Student) ;
 - tokens par scénario (somme de `total_tokens` de tous les appels du scénario), moyenne et écart-type ;
 - tokens par succès : total des tokens divisé par le nombre de succès ;
-- coût estimé : énergie = durée × 28 W (TDP du processeur Intel Core i5-1145G7 utilisé, inférence CPU), en Wh par scénario ;
+- coût estimé : énergie = durée × puissance moyenne du GPU mesurée pendant l'évaluation (`nvidia-smi` chaque seconde, fichier `resultats/puissance_gpu.csv`), en Wh par scénario ; sans GPU, l'analyse prend le TDP du processeur (28 W) ;
 - robustesse : taux de pannes, nombre moyen d'appels en erreur, nombre moyen de tentatives.
 
 ### 6.5 Méthode
@@ -183,58 +183,82 @@ Les trois variantes utilisent le même modèle, les mêmes outils MCP, le même 
 
 ## 7. Résultats
 
-> **À compléter après l'exécution de l'évaluation.** Recopier ici les tableaux de `resultats/synthese.md` et insérer les figures de `resultats/figures/`.
+Les 108 exécutions ont tourné le 14 décembre 2026 (50 minutes de traitement cumulé) sur un portable équipé d'une RTX 3070 Laptop (8 Go) : serveur `llama.cpp` CUDA lancé par `docker-compose.gpu.yml`, modèle entièrement chargé sur le GPU. Tous les chiffres sont produits par `python -m analyse.analyse` dans `resultats/synthese.md`.
 
 ### 7.1 Comparaison des variantes
 
-Tableau 1 : `resultats/synthese.md`, section « Comparaison des variantes » (succès, IC 95 %, latence, tokens, tokens par succès, énergie, pannes, tentatives).
+| | `simple` | `plan_critique` | `complet` |
+|---|---|---|---|
+| Succès (IC 95 % de Wilson) | **30,6 %** [18 ; 47] | 25,0 % [14 ; 41] | 25,0 % [14 ; 41] |
+| Écart-type du succès entre répétitions | 4,8 pts | 8,3 pts | 0 pt |
+| Latence moyenne (± IC 95 %) / médiane | 27,5 s (± 18,8) / 9,2 s | 26,7 s (± 18,4) / 12,4 s | 30,0 s (± 20,0) / 13,7 s |
+| Tokens par scénario : moyenne (écart-type) / médiane | 8 423 (14 364) / 1 539 | 11 815 (13 000) / 8 213 | 10 448 (10 503) / 9 829 |
+| Tokens par succès | **27 567** | 47 259 | 41 792 |
+| Énergie GPU par scénario | 0,46 Wh | 0,45 Wh | 0,51 Wh |
+| Pannes / tentatives moyennes | 0 % / 1 | 2,8 % / 1,50 | 5,6 % / 1,47 |
 
-Figure 3 : `resultats/figures/taux_succes.png`.
+*Tableau 1 : comparaison des variantes, 36 exécutions chacune (12 scénarios × 3 répétitions).*
 
-Figure 4 : `resultats/figures/boxplots_variantes.png`.
+<p><img src="../resultats/figures/taux_succes.png" style="width:38%;display:inline-block;margin:0"> <img src="../resultats/figures/boxplots_variantes.png" style="width:60%;display:inline-block;margin:0"></p>
+
+*Figure 3 : taux de succès avec IC 95 % (à gauche), tokens et latence par scénario (à droite). Les points vers 200 s sont tous des exécutions avec un emballement du modèle (section 8).*
 
 ### 7.2 Résultats par type de scénario
 
-Tableau 2 : section « Taux de succès par type de scénario ». Commentaire attendu : le tri (ambigus, hors périmètre) profite-t-il du planificateur ? Les bugs sans test existant qui échoue (B01, B02, B05, B06, B07) sont-ils plus difficiles ?
+| Type (exécutions par variante) | `simple` | `plan_critique` | `complet` |
+|---|---|---|---|
+| Bugs (24) | 8,3 % (2 succès) | 4,2 % (1) | 0 % |
+| Ambigus (6) | 50 % | **100 %** | **100 %** |
+| Hors périmètre (6) | **100 %** | 33 % | 50 % |
+
+*Tableau 2 : taux de succès par type de scénario.*
+
+**Le tri.** Le planificateur reconnaît toujours les demandes ambiguës (12 sur 12), alors que l'agent simple classe A02 « hors périmètre » à chaque répétition. En revanche, les variantes planifiées confondent hors périmètre et manque d'information : la demande de rappel par SMS (H02) est classée `information_insuffisante` dans les 6 exécutions. Dans tous les cas de tri, aucune écriture n'a lieu, et le tri planifié coûte environ 650 tokens contre 1 400 pour l'agent simple.
+
+**La correction.** Aucune variante ne sait vraiment corriger : 3 succès sur 72 exécutions de bug. L'agent simple refuse 13 de ses 24 bugs (7 `information_insuffisante`, 6 `hors_perimetre`). Les variantes planifiées en refusent 12 sur 48 et échouent ensuite surtout parce que l'exécuteur **annonce une modification sans la faire** : sur les 57 rejets décidés par le programme, 45 sont « aucun fichier n'a été modifié » et 12 « la suite de tests échoue ». Dans ces 45 tentatives, l'exécuteur n'appelle jamais `remplacer_texte` 30 fois ; les 15 autres fois, le serveur MCP refuse le remplacement parce que le passage cité n'existe pas tel quel dans le fichier.
+
+**La critique rejette de bons correctifs.** Grâce au rejet par le programme, le relecteur LLM n'a été appelé que 16 fois. Il a rejeté 14 fois et accepté 2 fois. Dans 5 exécutions (B05 quatre fois, B03 une fois), le dernier correctif rejeté passait pourtant les tests cachés. Par exemple, pour B05, le passage de `timedelta(days=1)` à `timedelta(days=7)` est rejeté parce qu'il « modifie seulement le nombre de jours ». À l'inverse, il a accepté un correctif faux (B05_complet_r0). Lecture a posteriori, qui n'est pas une variante mesurée : si le programme avait accepté tout correctif dont les tests visibles sont verts, `plan_critique` aurait obtenu 13 succès sur 36 (36 %) et `complet` 11 sur 36 (31 %). Le plan produit donc plus de correctifs justes que l'agent simple (4 contre 2), mais la critique par le même petit modèle annule ce gain.
 
 ### 7.3 Significativité
 
-Tableau 3 : section « Tests de significativité ». Avec 36 exécutions par variante, seules des différences assez nettes (de l'ordre de 25 points de succès) peuvent ressortir comme significatives : à préciser selon les p-valeurs obtenues.
+Aucune différence n'est significative. Test de McNemar apparié sur le succès : p = 0,75 (`simple` contre `plan_critique`), 1,00 (`plan_critique` contre `complet`), 0,73 (`simple` contre `complet`). Test de Mann-Whitney sur les tokens : p = 0,97, 0,52 et 0,99. Les intervalles de Wilson se recouvrent largement. Les médianes de tokens sont pourtant très différentes (1 539 contre 8 213), mais les distributions se croisent : les variantes planifiées sont deux fois moins chères sur les tickets à trier (environ 650 tokens contre 1 400) et plus chères sur les bugs (15 000 à 17 000 contre 12 000). Avec 36 exécutions par variante, il faudrait un écart d'environ 25 points de succès pour conclure.
+
+**La mémoire** (`plan_critique` contre `complet`) ne change ni le succès (9 sur 36 dans les deux cas) ni le nombre de tentatives (1,50 contre 1,47). Elle réduit les tokens moyens de 12 % (11 815 contre 10 448), sans que ce soit significatif (p = 0,52). Sur les bugs, son apport est nul ici parce que le blocage est en aval, dans l'exécuteur.
 
 ## 8. Suivi des coûts en tokens
 
-Chaque appel au modèle écrit une ligne dans `resultats/costs.csv` avec les champs demandés : `timestamp, scenario_id, call_id, model, endpoint, prompt_tokens, completion_tokens, total_tokens, latency_ms, status, notes`, plus `run_id`, `variante`, `role` (agent, planificateur, executeur, critique) et `prompt_text_hash`. Les nombres de tokens viennent de l'objet `usage` renvoyé par le serveur, pas d'une estimation ; si le serveur n'en renvoie pas, la colonne `notes` l'indique. Les essais ratés sont enregistrés avec `status=erreur`, ce qui permet de compter les pannes.
+Chaque appel au modèle écrit une ligne dans `resultats/costs.csv` avec les champs demandés (`timestamp, scenario_id, call_id, model, endpoint, prompt_tokens, completion_tokens, total_tokens, latency_ms, status, notes`), plus `run_id`, `variante`, `role` et `prompt_text_hash`. Les nombres de tokens viennent de l'objet `usage` renvoyé par le serveur. Les essais ratés sont enregistrés avec `status=erreur`.
 
-> **À compléter** avec `resultats/synthese.md` (sections « Appels au modèle » et « Les 10 exécutions les plus coûteuses ») et les figures `tokens_par_role.png`, `tokens_par_scenario.png`, `histogramme_tokens_appel.png`, `tokens_cumules.png`.
+**Volume.** L'évaluation a fait 699 appels réussis et 3 en erreur, pour 1,10 million de tokens, dont **85,5 % de tokens de prompt**. Latence moyenne d'un appel : 3,3 s. L'exécuteur consomme 63,7 % des tokens, l'agent simple 27,5 %, le planificateur 8,2 % et la critique 0,7 %. Le coût vient surtout de l'historique : l'exécuteur renvoie tout son contexte (fichiers lus, observations) à chaque action.
 
-Points à commenter : part des tokens de prompt par rapport aux tokens générés (le contexte de l'exécuteur grandit à chaque lecture de fichier), part de chaque rôle, scénarios les plus coûteux, et coût d'un succès selon la variante.
+<p><img src="../resultats/figures/tokens_par_role.png" style="width:44%;display:inline-block;margin:0"> <img src="../resultats/figures/tokens_par_scenario.png" style="width:55%;display:inline-block;margin:0"></p>
+
+*Figure 4 : tokens moyens par rôle (à gauche) et par scénario (à droite). Les tickets ambigus et hors périmètre coûtent moins de 1 500 tokens ; les bugs B03, B04, B06 et B07 sont les plus chers.*
+
+**Emballements.** 8 appels sur 699 (1,1 %) ont généré chacun 12 000 à 15 500 tokens, en environ 200 s : le modèle se met à boucler et ne s'arrête qu'au remplissage du contexte de 16 384 tokens, car aucune limite `max_tokens` n'est fixée. Ces 8 appels représentent à eux seuls **70,9 % des tokens générés** de toute l'évaluation, expliquent tous les points vers 200 s de la figure 3 et 6 des 10 exécutions les plus coûteuses. Ils causent aussi les 3 pannes : l'appel suivant dépasse le contexte, le serveur répond 400, et cette erreur client n'est pas réessayée. La dégradation gracieuse a fonctionné (copie restaurée, diagnostic `echec` qui cite l'erreur, journal conservé), mais la bonne correction est en amont : une limite de quelques centaines de tokens par réponse.
+
+**Coût énergétique.** La puissance du GPU a été relevée chaque seconde pendant l'évaluation (`resultats/puissance_gpu.csv`) : 60,7 W en moyenne. Cela donne environ 0,5 Wh par scénario et 51 Wh pour toute l'évaluation (GPU seul, sans le processeur ni l'écran). Le coût par succès est le plus bas pour l'agent simple (27 567 tokens), parce qu'il réussit un peu plus souvent et qu'il refuse vite.
 
 ## 9. Discussion
 
-### 9.1 Ce que l'on peut déjà dire du système
+### 9.1 Forces et faiblesses
 
-**Forces.**
+**Forces.** Le statut final est décidé par du code vérifiable : aucun faux succès n'est sorti des variantes planifiées sans que les tests visibles soient verts. Le scoping MCP rend le planificateur inoffensif par construction. Le rejet par le programme évite 57 appels de critique sur 73. Tout est testé hors ligne avec un faux serveur de modèle (19 tests), et le journal d'audit a suffi pour expliquer chacun des échecs analysés ci-dessus sans relancer d'exécution.
 
-- Le statut final est décidé par du code vérifiable, pas par le modèle : un faux succès est impossible tant que les tests reflètent le besoin.
-- Le scoping MCP rend le planificateur inoffensif par construction, et l'exécuteur ne peut écrire que dans une copie.
-- Le rejet par le programme (tests rouges, aucun fichier modifié) évite de payer un appel de critique quand la réponse est évidente.
-- Tout est testé hors ligne avec un faux serveur de modèle : 19 tests couvrent le serveur MCP, les scénarios, le graphe complet, la critique, les refus et les pannes.
-
-**Faiblesses et biais connus.**
-
-- Le modèle est petit (3 milliards de paramètres, quantifié) : les taux de succès absolus ne sont pas comparables à ceux de SWE-bench. Ce choix est imposé par notre matériel et assumé : on compare des variantes à modèle égal.
-- Les scénarios sont synthétiques, courts et sur un dépôt de 5 fichiers. Les bugs sont tous localisés en une ou deux lignes.
-- La mémoire initiale a été écrite par nous, en sachant quels bugs seraient testés. Elle représente une équipe qui rencontre des incidents récurrents ; l'apport mesuré de la mémoire est donc un cas favorable. Deux scénarios (B06, H02) n'ont pas d'incident proche et servent de contrôle.
-- La recherche TF-IDF se trompe parfois d'incident (cas de B01 décrit en 3.3).
-- La critique est faite par le même petit modèle que l'exécuteur : elle peut accepter un mauvais correctif ou rejeter un bon.
-- 3 répétitions par couple scénario-variante, c'est peu : les intervalles de confiance sont larges.
+**Faiblesses et biais.** Le modèle est petit (3 milliards de paramètres, quantifié) : les taux absolus ne sont pas comparables à SWE-bench. Les scénarios sont synthétiques, sur un dépôt de 5 fichiers. La mémoire initiale a été écrite en connaissant les bugs testés, ce qui favorise la variante `complet`, et ce cas favorable ne montre pourtant aucun gain. La recherche TF-IDF se trompe parfois d'incident (B01, section 3.3). 3 répétitions par couple scénario-variante, c'est peu : les intervalles de confiance sont larges.
 
 ### 9.2 Lecture des résultats
 
-> **À compléter** après l'évaluation : quelle variante gagne en succès, à quel coût en tokens et en latence, la mémoire réduit-elle les tentatives, sur quels scénarios l'agent échoue et pourquoi (lire les journaux d'audit correspondants).
+- **Le Planner-Executor améliore le tri, pas la correction.** Il reconnaît tous les tickets ambigus, deux fois moins cher que l'agent simple, mais il confond hors périmètre et manque d'information.
+- **Le goulot est l'exécution par un modèle de 3B**, qui décrit un correctif sans appeler `remplacer_texte` ou en citant un passage inexact. Un modèle de 7B quantifié (environ 5 Go) tiendrait dans les 8 Go de la RTX 3070 et serait le premier levier à tester.
+- **Une critique faite par le même petit modèle est plus nuisible qu'utile** : 5 bons correctifs rejetés pour 1 mauvais accepté. Avec un petit modèle, il vaut mieux s'appuyer sur des vérifications exécutables (tests, diff) que sur son jugement, ou confier la relecture à un modèle plus fort.
+- **La mémoire n'a pas d'effet mesurable ici**, puisque l'étape qui échoue est en aval.
+- **L'instrumentation a révélé le problème de coût le plus important** : 1 % des appels consomment 71 % des tokens générés. Sans `costs.csv`, ces emballements seraient passés pour une simple lenteur.
 
 ## 10. Perspectives
 
+- Limiter la longueur des réponses (`max_tokens`) et réessayer un appel emballé : correction simple qui supprime 71 % des tokens générés et les 3 pannes observées.
+- Ajouter une variante sans relecteur LLM (acceptation sur tests verts) et une variante avec un modèle de 7B, qui tient dans 8 Go de mémoire vidéo.
 - Remplacer TF-IDF par un petit modèle d'embedding local pour la mémoire, et mesurer la précision de la recherche séparément.
 - Ajouter une validation humaine avant l'application du correctif sur le dépôt de référence (le journal d'audit sert déjà de support).
 - Basculer vers un modèle de secours plus petit quand le modèle principal est indisponible.
@@ -243,14 +267,12 @@ Points à commenter : part des tokens de prompt par rapport aux tokens généré
 
 ## 11. Répartition du travail
 
-> **À compléter** par le groupe.
-
 | Membre | Contributions principales |
 |---|---|
-| Jules Lange | |
-| [Prénom Nom] | |
-| [Prénom Nom] | |
-| [Prénom Nom] | |
+| Clement Castiglione | Choix du cas d'usage et recherche des sources (section 1), conception des 12 scénarios et des critères de succès, section vie privée et RGPD |
+| Jules Lange | Architecture LangGraph, serveur MCP, mémoire, suivi des coûts et journal d'audit, tests automatisés, dockerisation et README |
+| William PARKER | Variante GPU, exécution de l'évaluation et mesure de la consommation, analyse des résultats (emballements, critique), sections 7 à 9 du rapport |
+| Arthur Goullet-De-Rugy | Protocole statistique (IC de Wilson, McNemar, Mann-Whitney), slides de soutenance, déroulé et enregistrement de la vidéo de démonstration |
 
 ## Références
 

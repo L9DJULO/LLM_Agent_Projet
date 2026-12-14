@@ -1,0 +1,4 @@
+variante,runs,taux_succes_%,IC95_wilson_%,ecart_type_entre_repetitions_%,latence_moy_s,latence_IC95_s,tokens_moy,tokens_ecart_type,tokens_par_succes,energie_Wh_par_scenario,taux_pannes_%,erreurs_appel_moy,tentatives_moy
+simple,36,30.6,[18 ; 47],4.8,27.5,18.8,8423,14364,27567,0.46,0.0,0.0,1.0
+plan_critique,36,25.0,[14 ; 41],8.3,26.7,18.4,11815,13000,47259,0.45,2.8,0.03,1.5
+complet,36,25.0,[14 ; 41],0.0,30.0,20.0,10448,10503,41792,0.51,5.6,0.06,1.47

@@ -57,6 +57,23 @@ docker compose run --rm agent python -m pytest
 
 Au premier `up`, le conteneur `llm` telecharge le modele depuis le Hub Hugging Face (2 Go) dans le volume `modeles`. Les resultats sont ecrits dans `resultats/` sur la machine hote.
 
+### Avec un GPU NVIDIA (optionnel)
+
+`docker-compose.gpu.yml` remplace l'image du serveur par `llama.cpp:server-cuda` et charge tout le modele sur le GPU (environ 3 Go de VRAM). Il faut un pilote NVIDIA recent et le NVIDIA Container Toolkit (inclus dans Docker Desktop sous WSL2).
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d llm
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml run --rm agent python -m evaluation.lancer --repetitions 3
+```
+
+Pour l'evaluation de `resultats/`, le serveur de modele tournait ainsi sur une RTX 3070 Laptop (8 Go), et l'agent etait lance hors conteneur (Python 3.12 sous WSL2, `LLM_URL` par defaut). Pour estimer l'energie, la puissance du GPU a ete relevee chaque seconde pendant l'evaluation :
+
+```bash
+nvidia-smi --query-gpu=timestamp,power.draw,utilization.gpu,memory.used --format=csv -l 1 > resultats/puissance_gpu.csv
+```
+
+`analyse/analyse.py` utilise la puissance moyenne de ce fichier s'il existe, sinon 28 W (TDP du processeur, inference CPU) ou la valeur de la variable `PUISSANCE_W`.
+
 ## Lancement sans Docker
 
 ```bash

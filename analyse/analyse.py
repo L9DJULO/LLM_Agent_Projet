@@ -1,3 +1,6 @@
+import json
+import os
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -11,7 +14,21 @@ from agent import config
 
 DOSSIER_FIGURES = config.DOSSIER_RESULTATS / "figures"
 ORDRE = list(config.VARIANTES)
-PUISSANCE_CPU_W = 28
+FICHIER_PUISSANCE = config.DOSSIER_RESULTATS / "puissance_gpu.csv"
+
+
+def puissance_moyenne_w():
+    """Puissance GPU moyenne mesuree pendant l'evaluation (nvidia-smi), sinon TDP du CPU (28 W)."""
+    if FICHIER_PUISSANCE.exists():
+        mesures = pd.read_csv(FICHIER_PUISSANCE, skipinitialspace=True)
+        colonne = [c for c in mesures.columns if c.startswith("power.draw")][0]
+        valeurs = pd.to_numeric(mesures[colonne].astype(str).str.replace(" W", ""), errors="coerce").dropna()
+        if len(valeurs):
+            return float(valeurs.mean())
+    return float(os.getenv("PUISSANCE_W", "28"))
+
+
+PUISSANCE_W = puissance_moyenne_w()
 
 
 def intervalle(valeurs, confiance=0.95):
@@ -47,7 +64,7 @@ def tableau_variantes(runs):
             "tokens_moy": round(r["tokens"].mean()),
             "tokens_ecart_type": round(r["tokens"].std(ddof=1)),
             "tokens_par_succes": round(r["tokens"].sum() / max(r["succes"].sum(), 1)),
-            "energie_Wh_par_scenario": round(r["duree_s"].mean() * PUISSANCE_CPU_W / 3600, 2),
+            "energie_Wh_par_scenario": round(r["duree_s"].mean() * PUISSANCE_W / 3600, 2),
             "taux_pannes_%": round(100 * r["panne"].mean(), 1),
             "erreurs_appel_moy": round(r["erreurs_appel"].mean(), 2),
             "tentatives_moy": round(r["tentatives"].mean(), 2),
@@ -112,9 +129,10 @@ def figures(runs, couts):
 
     par_role = ok.groupby(["variante", "role"])["total_tokens"].sum().unstack(fill_value=0)
     par_role = par_role.reindex(variantes) / runs.groupby("variante").size().reindex(variantes).values[:, None]
-    ax = par_role.plot(kind="bar", stacked=True, figsize=(6, 4), rot=0)
+    ax = par_role.plot(kind="bar", stacked=True, figsize=(7, 4), rot=0)
     ax.set_ylabel("Tokens moyens par scenario")
     ax.set_title("Repartition des tokens par role")
+    ax.legend(title="role", loc="upper left", bbox_to_anchor=(1, 1))
     plt.tight_layout()
     plt.savefig(DOSSIER_FIGURES / "tokens_par_role.png", dpi=150)
     plt.close()
@@ -126,6 +144,44 @@ def figures(runs, couts):
     plt.tight_layout()
     plt.savefig(DOSSIER_FIGURES / "tokens_par_scenario.png", dpi=150)
     plt.close()
+
+
+SEUIL_EMBALLEMENT = 4000
+
+
+def tableau_emballements(couts):
+    """Appels dont la generation depasse SEUIL_EMBALLEMENT tokens (le modele boucle jusqu'a remplir le contexte)."""
+    ok = couts[couts.status == "ok"]
+    emballes = ok[ok.completion_tokens > SEUIL_EMBALLEMENT]
+    return pd.DataFrame([{
+        "appels_emballes": len(emballes),
+        "appels_total": len(ok),
+        "tokens_generes_emballes": int(emballes.completion_tokens.sum()),
+        "part_des_tokens_generes_%": round(100 * emballes.completion_tokens.sum() / ok.completion_tokens.sum(), 1),
+        "latence_moy_emballe_s": round(emballes.latency_ms.mean() / 1000, 1) if len(emballes) else 0,
+    }]), emballes[["call_id", "role", "completion_tokens", "latency_ms"]]
+
+
+def tableau_critique(runs):
+    """Verdicts de la critique (programme ou modele), confrontes aux tests caches pour les bugs."""
+    lignes = []
+    for run in runs[runs.variante != "simple"].itertuples():
+        fichier = config.DOSSIER_AUDIT / f"{run.run_id}.jsonl"
+        if not fichier.exists():
+            continue
+        critiques = [e for e in map(json.loads, fichier.read_text(encoding="utf-8").splitlines())
+                     if e.get("evenement") == "critique"]
+        for numero, e in enumerate(critiques):
+            lignes.append({"run_id": run.run_id, "type": run.type, "source": e["source"], "verdict": e["verdict"],
+                           "derniere": numero == len(critiques) - 1,
+                           "tests_caches_ok": run.tests_caches_ok})
+    critiques = pd.DataFrame(lignes)
+    if critiques.empty:
+        return critiques, 0
+    resume = critiques.groupby(["source", "verdict"]).size().rename("nombre").reset_index()
+    faux_rejets = int(((critiques.source == "modele") & (critiques.verdict == "rejete") & critiques.derniere
+                       & (critiques.tests_caches_ok == 1)).sum())
+    return resume, faux_rejets
 
 
 def main():
@@ -164,15 +220,24 @@ def main():
             tests.append({"comparaison": f"{a} vs {b}", "p_mcnemar_succes": round(mcnemar, 4),
                           "p_mannwhitney_tokens": round(tokens.pvalue, 4)})
 
+    emballements, liste_emballes = tableau_emballements(couts)
+    resume_critique, faux_rejets = tableau_critique(runs)
     figures(runs, couts)
 
     sortie = config.DOSSIER_RESULTATS / "synthese.md"
     with open(sortie, "w", encoding="utf-8") as f:
         f.write("# Synthese de l'evaluation\n\n")
+        source = "moyenne mesuree par nvidia-smi" if FICHIER_PUISSANCE.exists() else "valeur fixe"
+        f.write(f"Puissance utilisee pour l'energie : {PUISSANCE_W:.1f} W ({source}).\n\n")
         f.write("## Comparaison des variantes\n\n" + variantes.to_markdown(index=False) + "\n\n")
         f.write("## Taux de succes par type de scenario (%)\n\n" + par_type.to_markdown() + "\n\n")
         f.write("## Tests de significativite\n\n" + pd.DataFrame(tests).to_markdown(index=False) + "\n\n")
         f.write("## Appels au modele\n\n" + resume_appels.to_markdown(index=False) + "\n\n")
+        f.write(f"## Emballements (plus de {SEUIL_EMBALLEMENT} tokens generes en un appel)\n\n"
+                + emballements.to_markdown(index=False) + "\n\n" + liste_emballes.to_markdown(index=False) + "\n\n")
+        f.write("## Verdicts de la critique\n\n" + resume_critique.to_markdown(index=False) + "\n\n"
+                + f"Executions dont le dernier verdict est un rejet par le modele alors que les tests caches passent : "
+                  f"{faux_rejets}\n\n")
         f.write("## Les 10 executions les plus couteuses\n\n" + plus_couteux.to_markdown(index=False) + "\n\n")
         f.write("## Detail par scenario\n\n" + par_scenario.to_markdown() + "\n")
     variantes.to_csv(config.DOSSIER_RESULTATS / "synthese_variantes.csv", index=False)
