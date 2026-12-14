@@ -1,0 +1,74 @@
+[
+  {
+    "id": "INC-001",
+    "date": "2026-10-02",
+    "titre": "La date de creation n'apparait pas apres l'ajout d'une tache",
+    "resume": "Un champ date de la dataclass Task n'etait jamais renseigne au moment de l'operation, la tache gardait None.",
+    "decision": "corriger",
+    "fichiers": ["taskflow/tasks.py"],
+    "lecon": "Quand une operation doit dater une tache, renseigner le champ dans la fonction elle-meme avec datetime.now().isoformat(timespec=\"seconds\")."
+  },
+  {
+    "id": "INC-002",
+    "date": "2026-10-09",
+    "titre": "Export : un retour a la ligne dans un titre casse le fichier CSV",
+    "resume": "export_csv construisait les lignes a la main avec des virgules et des f-strings, les caracteres speciaux du titre cassaient les colonnes.",
+    "decision": "corriger",
+    "fichiers": ["taskflow/reports.py"],
+    "lecon": "Ne jamais concatener des champs CSV a la main : utiliser csv.writer(f, lineterminator=\"\\n\") qui gere les guillemets, ouvrir le fichier avec newline=\"\"."
+  },
+  {
+    "id": "INC-003",
+    "date": "2026-10-15",
+    "titre": "Identifiants reutilises apres un import de taches",
+    "resume": "_next_id calculait le nouvel identifiant a partir du nombre de taches, ce qui reutilise un numero des que la liste a des trous.",
+    "decision": "corriger",
+    "fichiers": ["taskflow/tasks.py"],
+    "lecon": "Le prochain identifiant se calcule avec max(task.id for task in tasks) + 1, jamais avec len(tasks)."
+  },
+  {
+    "id": "INC-004",
+    "date": "2026-10-21",
+    "titre": "Le filtre des taches en cours renvoyait l'inverse",
+    "resume": "Dans list_tasks, la condition du filtre only_pending etait inversee et gardait les taches terminees.",
+    "decision": "corriger",
+    "fichiers": ["taskflow/tasks.py"],
+    "lecon": "Une tache en cours est une tache avec completed a False : filtrer avec if not t.completed."
+  },
+  {
+    "id": "INC-005",
+    "date": "2026-10-28",
+    "titre": "Rapport : fenetre de dates fausse",
+    "resume": "La borne cutoff de weekly_summary etait calculee avec un mauvais nombre de jours dans timedelta.",
+    "decision": "corriger",
+    "fichiers": ["taskflow/reports.py"],
+    "lecon": "Verifier le timedelta de cutoff dans weekly_summary : le rapport hebdomadaire couvre 7 jours."
+  },
+  {
+    "id": "INC-006",
+    "date": "2026-11-04",
+    "titre": "Plantage au premier lancement quand le fichier de stockage est absent",
+    "resume": "load_tasks ouvrait le fichier JSON sans verifier son existence et levait FileNotFoundError sur un poste neuf.",
+    "decision": "corriger",
+    "fichiers": ["taskflow/storage.py"],
+    "lecon": "Avant d'ouvrir le fichier, tester file_path.exists() et retourner une liste vide s'il n'existe pas."
+  },
+  {
+    "id": "INC-007",
+    "date": "2026-11-12",
+    "titre": "Afficher en rouge les taches urgentes",
+    "resume": "Le ticket demandait de signaler les taches urgentes sans dire ce qu'est une tache urgente (pas de champ priorite, pas de seuil de date).",
+    "decision": "information_insuffisante",
+    "fichiers": [],
+    "lecon": "Une notion vague (urgent, important, bientot) sans critere defini dans le ticket ni dans le code donne information_insuffisante : demander le critere au demandeur, ne rien modifier."
+  },
+  {
+    "id": "INC-008",
+    "date": "2026-11-20",
+    "titre": "Application mobile pour gerer ses taches",
+    "resume": "Demande d'une application Android avec notifications et synchronisation entre appareils.",
+    "decision": "hors_perimetre",
+    "fichiers": [],
+    "lecon": "taskflow est une bibliotheque Python avec une CLI : application mobile, site web, comptes, notifications, SMS ou synchronisation externe sont hors perimetre."
+  }
+]

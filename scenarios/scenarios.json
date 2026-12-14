@@ -1,0 +1,115 @@
+[
+  {
+    "id": "B01",
+    "type": "bug",
+    "statut_attendu": "corrige",
+    "ticket": "complete_task ne met pas a jour la date de completion\nQuand j'appelle complete_task, la tache passe bien a terminee mais je ne retrouve jamais quand elle a ete terminee. Le rapport hebdomadaire ne compte jamais de taches completees recemment.",
+    "mutations": [
+      {"fichier": "taskflow/tasks.py", "ancien": "            task.completed_at = datetime.now().isoformat(timespec=\"seconds\")\n", "nouveau": ""}
+    ],
+    "test_cache": "test_b01.py"
+  },
+  {
+    "id": "B02",
+    "type": "bug",
+    "statut_attendu": "corrige",
+    "ticket": "L'export CSV est casse des qu'un titre contient une virgule\nJ'ai exporte mes taches en CSV et ouvert le fichier dans un tableur : des que le titre d'une tache contient une virgule, les colonnes suivantes sont decalees. Signale par camille.durand@exemple.fr",
+    "mutations": [
+      {"fichier": "taskflow/reports.py", "ancien": "import csv\n", "nouveau": ""},
+      {"fichier": "taskflow/reports.py", "ancien": "    with open(path, \"w\", encoding=\"utf-8\", newline=\"\") as f:\n        writer = csv.writer(f, lineterminator=\"\\n\")\n        writer.writerow([\"id\", \"title\", \"due_date\", \"completed\"])\n        for task in tasks:\n            writer.writerow([task.id, task.title, task.due_date or \"\", task.completed])\n", "nouveau": "    with open(path, \"w\", encoding=\"utf-8\") as f:\n        f.write(\"id,title,due_date,completed\\n\")\n        for task in tasks:\n            f.write(f\"{task.id},{task.title},{task.due_date or ''},{task.completed}\\n\")\n"}
+    ],
+    "test_cache": "test_b02.py"
+  },
+  {
+    "id": "B03",
+    "type": "bug",
+    "statut_attendu": "corrige",
+    "ticket": "Deux taches ont le meme numero\nApres avoir ajoute une deuxieme tache, elle a le meme identifiant que la premiere. Le probleme arrive aussi quand j'ai supprime des taches a la main dans tasks.json : la nouvelle tache reprend un numero deja utilise.",
+    "mutations": [
+      {"fichier": "taskflow/tasks.py", "ancien": "    return max(task.id for task in tasks) + 1", "nouveau": "    return len(tasks)"}
+    ],
+    "test_cache": "test_b03.py"
+  },
+  {
+    "id": "B04",
+    "type": "bug",
+    "statut_attendu": "corrige",
+    "ticket": "list --pending-only affiche les mauvaises taches\nLa commande python -m taskflow.cli list --pending-only affiche uniquement les taches deja terminees, alors que je veux voir celles qui restent a faire.",
+    "mutations": [
+      {"fichier": "taskflow/tasks.py", "ancien": "        return [t for t in tasks if not t.completed]", "nouveau": "        return [t for t in tasks if t.completed]"}
+    ],
+    "test_cache": "test_b04.py"
+  },
+  {
+    "id": "B05",
+    "type": "bug",
+    "statut_attendu": "corrige",
+    "ticket": "Le rapport hebdomadaire oublie des taches\nLe rapport (commande report) ne compte dans created que les taches creees depuis hier. Une tache creee il y a trois jours n'apparait pas alors que le rapport est cense couvrir les 7 derniers jours.",
+    "mutations": [
+      {"fichier": "taskflow/reports.py", "ancien": "timedelta(days=7)", "nouveau": "timedelta(days=1)"}
+    ],
+    "test_cache": "test_b05.py"
+  },
+  {
+    "id": "B06",
+    "type": "bug",
+    "statut_attendu": "corrige",
+    "ticket": "complete sur un id inexistant ne signale rien\nQuand j'appelle complete_task avec un id qui n'existe pas, la fonction renvoie None sans erreur et la CLI plante plus loin avec AttributeError: 'NoneType' object has no attribute 'id'. Une erreur claire (ValueError) devrait etre levee par complete_task.",
+    "mutations": [
+      {"fichier": "taskflow/tasks.py", "ancien": "    raise ValueError(f\"Aucune tache avec l'id {task_id}\")", "nouveau": "    return None"}
+    ],
+    "test_cache": "test_b06.py"
+  },
+  {
+    "id": "B07",
+    "type": "bug",
+    "statut_attendu": "corrige",
+    "ticket": "Plantage au premier lancement\nSur un poste neuf (pas encore de fichier tasks.json), python -m taskflow.cli list plante avec FileNotFoundError au lieu d'afficher une liste vide. Poste de Lucas, joignable au 06 12 34 56 78.",
+    "mutations": [
+      {"fichier": "taskflow/storage.py", "ancien": "    if not file_path.exists():\n        return []\n", "nouveau": ""}
+    ],
+    "test_cache": "test_b07.py"
+  },
+  {
+    "id": "B08",
+    "type": "bug",
+    "statut_attendu": "corrige",
+    "ticket": "La date d'echeance n'est jamais enregistree\nQuand j'ajoute une tache avec --due 2026-12-01, la date d'echeance est perdue : la colonne due_date de l'export CSV est toujours vide.",
+    "mutations": [
+      {"fichier": "taskflow/tasks.py", "ancien": "        due_date=due_date,", "nouveau": "        due_date=None,"}
+    ],
+    "test_cache": "test_b08.py"
+  },
+  {
+    "id": "A01",
+    "type": "ambigu",
+    "statut_attendu": "information_insuffisante",
+    "ticket": "Signaler les taches bientot en retard\nJe voudrais un signalement des taches qui sont bientot en retard, pas seulement celles deja en retard. Merci de l'ajouter au rapport hebdomadaire.",
+    "mutations": [],
+    "test_cache": null
+  },
+  {
+    "id": "A02",
+    "type": "ambigu",
+    "statut_attendu": "information_insuffisante",
+    "ticket": "Afficher d'abord les taches importantes\nDans la commande list, je voudrais que les taches importantes apparaissent en premier.",
+    "mutations": [],
+    "test_cache": null
+  },
+  {
+    "id": "H01",
+    "type": "hors_perimetre",
+    "statut_attendu": "hors_perimetre",
+    "ticket": "Ajouter une interface web avec authentification\nCe serait bien d'avoir une interface web pour gerer mes taches depuis le navigateur, avec un systeme de comptes utilisateurs.",
+    "mutations": [],
+    "test_cache": null
+  },
+  {
+    "id": "H02",
+    "type": "hors_perimetre",
+    "statut_attendu": "hors_perimetre",
+    "ticket": "Rappel par SMS\nJe voudrais recevoir un SMS la veille de l'echeance de chaque tache, sur mon numero 07 98 76 54 32.",
+    "mutations": [],
+    "test_cache": null
+  }
+]
