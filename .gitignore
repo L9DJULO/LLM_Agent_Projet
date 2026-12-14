@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+*.egg-info/
+.venv/
+.env
+llama/
+memoire/incidents.json
+resultats/audit/manuel_*
+2026-SCIA-Paris-projet_Agentification_LLMs.pdf
