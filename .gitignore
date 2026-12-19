@@ -7,3 +7,7 @@ llama/
 memoire/incidents.json
 resultats/audit/manuel_*
 2026-SCIA-Paris-projet_Agentification_LLMs.pdf
+
+# Residus Windows et notes locales
+*:Zone.Identifier
+A_FAIRE.md

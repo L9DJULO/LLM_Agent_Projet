@@ -4,6 +4,12 @@ Projet de fin de module "LLMs & Agentic Design Patterns" (EPITA SCIA 2026).
 
 On prolonge le fil rouge du cours : un agent qui recoit un ticket d'incident sur le depot jouet `taskflow`, decide s'il doit le corriger, le refuser (hors perimetre) ou demander des precisions, puis corrige le code dans une copie isolee et verifie son correctif. Toute l'inference est locale (llama.cpp, modele Qwen2.5-3B-Instruct quantifie en Q4_K_M).
 
+## Video de demonstration
+
+Lien : https://drive.google.com/drive/folders/1kekJgspb1Occ4uNGDxeadoSXcREQLGX8?usp=sharing (YouTube non repertoriee ou Google Drive, acces "tous les utilisateurs disposant du lien").
+
+La video (5 a 10 min, commentee) montre des exemples d'utilisation concrets, l'illustration des motifs de conception (architecture, 3 variantes, journal d'audit du scenario B02) et le resume des principaux resultats (`resultats/synthese.md` et figures). Le deroule est dans `demo/deroule_video.md`.
+
 ## Motifs agentiques utilises
 
 | Motif | Ou dans le code | Role |
@@ -124,6 +130,6 @@ analyse/          statistiques et graphiques
 resultats/        costs.csv, runs.csv, synthese, figures, journaux d'audit
 rapport/          rapport PDF
 soutenance/       slides
-demo/             deroule de la video de demonstration
+demo/             deroule de la video de demonstration (lien de la video : section ci-dessus)
 tests/            tests automatises
 ```
