@@ -6,7 +6,7 @@ On prolonge le fil rouge du cours : un agent qui recoit un ticket d'incident sur
 
 ## Video de demonstration
 
-Lien : https://drive.google.com/drive/folders/1kekJgspb1Occ4uNGDxeadoSXcREQLGX8?usp=sharing (YouTube non repertoriee ou Google Drive, acces "tous les utilisateurs disposant du lien").
+Lien : https://drive.google.com/drive/folders/1kekJgspb1Occ4uNGDxeadoSXcREQLGX8?usp=sharing.
 
 La video (5 a 10 min, commentee) montre des exemples d'utilisation concrets, l'illustration des motifs de conception (architecture, 3 variantes, journal d'audit du scenario B02) et le resume des principaux resultats (`resultats/synthese.md` et figures). Le deroule est dans `demo/deroule_video.md`.
 
